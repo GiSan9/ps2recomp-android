@@ -19,7 +19,7 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Install host tools (objdump / python / cmake / ninja)
+      - name: Install host tools
         run: |
           sudo apt-get update
           sudo apt-get install -y binutils-mips-linux-gnu python3 ninja-build cmake
@@ -27,7 +27,7 @@ jobs:
       - name: Inspect ELF header & symbols
         run: |
           mkdir -p recomp_out
-          ELF_FILE=$(find elf -maxdepth 1 -type f ! -name '.gitkeep' | head -n 1 || true)
+          ELF_FILE=$(find elf -maxdepth 1 -type f ! -name '.gitkeep' 2>/dev/null | head -n 1 || true)
           echo "ELF_FILE=${ELF_FILE}" >> "$GITHUB_ENV"
           if [ -n "${ELF_FILE}" ]; then
             mips-linux-gnu-objdump -f -h "${ELF_FILE}" > recomp_out/elf_info.txt || true
@@ -35,8 +35,9 @@ jobs:
             echo "No ELF found in elf/" > recomp_out/elf_info.txt
           fi
 
-      - name: Run static recompiler hook
+      - name: Generate recomp_stub.h
         run: |
+          mkdir -p recomp_out
           cat << 'EOF' > recomp_out/recomp_stub.h
           #pragma once
           #include <cstdint>
@@ -65,7 +66,7 @@ jobs:
             ${{ env.ANDROID_HOME }}/build-tools/34.0.0
             ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
             ${{ env.ANDROID_HOME }}/cmake/3.22.1
-          key: android-sdk-34-ndk-27.0.12077973-cmake-3.22.1-v5
+          key: android-sdk-34-ndk-27.0.12077973-cmake-3.22.1-v7
 
       - name: Install Android SDK, NDK & CMake
         run: |
@@ -100,15 +101,23 @@ jobs:
           fi
           chmod +x gradlew
 
+      - name: Force enable AndroidX
+        run: |
+          cat << 'EOF' > android/gradle.properties
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          EOF
+
       - name: Build APK with Gradle
         working-directory: android
         run: |
           set -o pipefail
-          ./gradlew assembleDebug --refresh-dependencies --console=plain 2>&1 | tee gradle.log
+          ./gradlew assembleDebug -Pandroid.useAndroidX=true --console=plain 2>&1 | tee gradle.log
           EXIT_CODE=$?
           if [ $EXIT_CODE -ne 0 ]; then
             echo "=== ROOT CAUSE ==="
-            grep -E "Could not |No cached version|FAILURE:|Execution failed|Caused by:" -A 2 gradle.log | head -n 60 || true
+            grep -E "FAILURE:|> Task |Caused by:|Execution failed for task|A problem occurred|Could not |No such file" -A 3 gradle.log | head -n 80 || true
             exit $EXIT_CODE
           fi
 
