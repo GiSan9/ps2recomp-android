@@ -55,6 +55,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+          cache-read-only: false
 
       - name: Cache Android SDK & NDK
         uses: actions/cache@v4
@@ -64,7 +65,7 @@ jobs:
             ${{ env.ANDROID_HOME }}/build-tools/34.0.0
             ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
             ${{ env.ANDROID_HOME }}/cmake/3.22.1
-          key: android-sdk-34-ndk-27.0.12077973-cmake-3.22.1-v4
+          key: android-sdk-34-ndk-27.0.12077973-cmake-3.22.1-v5
 
       - name: Install Android SDK, NDK & CMake
         run: |
@@ -103,11 +104,11 @@ jobs:
         working-directory: android
         run: |
           set -o pipefail
-          ./gradlew assembleDebug --console=plain 2>&1 | tee gradle.log
+          ./gradlew assembleDebug --refresh-dependencies --console=plain 2>&1 | tee gradle.log
           EXIT_CODE=$?
           if [ $EXIT_CODE -ne 0 ]; then
             echo "=== ROOT CAUSE ==="
-            grep -E "FAILURE:|> Task |Caused by:|Execution failed for task|A problem occurred|Could not |No such file" -A 3 gradle.log | head -n 80 || true
+            grep -E "Could not |No cached version|FAILURE:|Execution failed|Caused by:" -A 2 gradle.log | head -n 60 || true
             exit $EXIT_CODE
           fi
 
