@@ -35,16 +35,20 @@ jobs:
             echo "No ELF found in elf/" > recomp_out/elf_info.txt
           fi
 
-      - name: Generate recomp_stub.h
+      - name: Ensure recomp_stub.h exists
         run: |
           mkdir -p recomp_out
           cat << 'EOF' > recomp_out/recomp_stub.h
           #pragma once
           #include <cstdint>
+
           namespace ps2recomp {
-            inline uint32_t run_frame_stub(uint32_t frame) { return frame + 1; }
+          inline uint32_t run_frame_stub(uint32_t frame) {
+              return frame + 1;
           }
+          }  // namespace ps2recomp
           EOF
+          ls -la recomp_out
 
       - name: Setup JDK 17
         uses: actions/setup-java@v4
@@ -66,7 +70,7 @@ jobs:
             ${{ env.ANDROID_HOME }}/build-tools/34.0.0
             ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
             ${{ env.ANDROID_HOME }}/cmake/3.22.1
-          key: android-sdk-34-ndk-27.0.12077973-cmake-3.22.1-v7
+          key: android-sdk-34-ndk-27.0.12077973-cmake-3.22.1-v8
 
       - name: Install Android SDK, NDK & CMake
         run: |
@@ -109,15 +113,19 @@ jobs:
           android.nonTransitiveRClass=true
           EOF
 
+      - name: Clean stale CMake .cxx cache
+        run: |
+          rm -rf android/app/.cxx
+
       - name: Build APK with Gradle
         working-directory: android
         run: |
           set -o pipefail
-          ./gradlew assembleDebug -Pandroid.useAndroidX=true --console=plain 2>&1 | tee gradle.log
+          ./gradlew assembleDebug -Pandroid.useAndroidX=true --rerun-tasks --console=plain 2>&1 | tee gradle.log
           EXIT_CODE=$?
           if [ $EXIT_CODE -ne 0 ]; then
             echo "=== ROOT CAUSE ==="
-            grep -E "FAILURE:|> Task |Caused by:|Execution failed for task|A problem occurred|Could not |No such file" -A 3 gradle.log | head -n 80 || true
+            grep -E "FAILURE:|> Task |Caused by:|Execution failed for task|fatal error:|error:" -A 3 gradle.log | head -n 80 || true
             exit $EXIT_CODE
           fi
 
