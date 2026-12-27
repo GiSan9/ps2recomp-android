@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+env:
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -61,12 +65,11 @@ jobs:
             ${{ env.ANDROID_HOME }}/build-tools/34.0.0
             ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
             ${{ env.ANDROID_HOME }}/cmake/3.22.1
-          key: android-sdk-34-ndk-27.0.12077973-cmake-3.22.1
+          key: android-sdk-34-ndk-27.0.12077973-cmake-3.22.1-v2
 
       - name: Setup Android SDK & NDK
         uses: android-actions/setup-android@v3
         with:
-          cmdline-tools-version: '11.0'
           accept-android-sdk-licenses: true
           packages: |
             platform-tools
