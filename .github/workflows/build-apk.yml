@@ -15,7 +15,7 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Install host tools (objdump / python)
+      - name: Install host tools (objdump / python / cmake / ninja)
         run: |
           sudo apt-get update
           sudo apt-get install -y binutils-mips-linux-gnu python3 ninja-build cmake
@@ -23,18 +23,16 @@ jobs:
       - name: Inspect ELF header & symbols
         run: |
           mkdir -p recomp_out
-          ELF_FILE=$(find elf -maxdepth 1 -type f ! -name '.gitkeep' | head -n 1)
-          echo "ELF_FILE=$ELF_FILE" >> $GITHUB_ENV
-          if [ -n "$ELF_FILE" ]; then
-            mips-linux-gnu-objdump -f -h "$ELF_FILE" > recomp_out/elf_info.txt || true
+          ELF_FILE=$(find elf -maxdepth 1 -type f ! -name '.gitkeep' | head -n 1 || true)
+          echo "ELF_FILE=${ELF_FILE}" >> "$GITHUB_ENV"
+          if [ -n "${ELF_FILE}" ]; then
+            mips-linux-gnu-objdump -f -h "${ELF_FILE}" > recomp_out/elf_info.txt || true
           else
             echo "No ELF found in elf/" > recomp_out/elf_info.txt
           fi
 
       - name: Run static recompiler hook
         run: |
-          # Ganti bagian ini dengan binary PS2Recomp / lifter milikmu:
-          # ./tools/ps2recomp config/game.toml
           cat << 'EOF' > recomp_out/recomp_stub.h
           #pragma once
           #include <cstdint>
@@ -49,18 +47,46 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Cache Android SDK & NDK
+        id: cache-android-sdk
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/platforms/android-34
+            ${{ env.ANDROID_HOME }}/build-tools/34.0.0
+            ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
+            ${{ env.ANDROID_HOME }}/cmake/3.22.1
+          key: android-sdk-34-ndk-27.0.12077973-cmake-3.22.1
+
       - name: Setup Android SDK & NDK
         uses: android-actions/setup-android@v3
         with:
-          api-level: 34
-          ndk-version: 27.0.12077973
-          build-tools-version: 34.0.0
+          cmdline-tools-version: '11.0'
+          accept-android-sdk-licenses: true
+          packages: |
+            platform-tools
+            platforms;android-34
+            build-tools;34.0.0
+            ndk;27.0.12077973
+            cmake;3.22.1
+
+      - name: Ensure Gradle wrapper exists
+        working-directory: android
+        run: |
+          if [ ! -f gradlew ]; then
+            gradle wrapper --gradle-version 8.9 --distribution-type bin
+          fi
+          chmod +x gradlew
 
       - name: Build APK with Gradle
         working-directory: android
         run: |
-          chmod +x gradlew || true
-          gradle assembleDebug --stacktrace
+          ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
