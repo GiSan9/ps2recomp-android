@@ -102,7 +102,14 @@ jobs:
       - name: Build APK with Gradle
         working-directory: android
         run: |
-          ./gradlew assembleDebug --stacktrace
+          set -o pipefail
+          ./gradlew assembleDebug --console=plain 2>&1 | tee gradle.log
+          EXIT_CODE=$?
+          if [ $EXIT_CODE -ne 0 ]; then
+            echo "=== ROOT CAUSE ==="
+            grep -E "FAILURE:|> Task |Caused by:|Execution failed for task|A problem occurred|Could not |No such file" -A 3 gradle.log | head -n 80 || true
+            exit $EXIT_CODE
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
